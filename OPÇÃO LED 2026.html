@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Opção Led</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root{
+      --bg:#f6f7fb;--card:#ffffff;--accent:#2563eb;--muted:#111;
+      --cost:#dc2626;--promo:#16a34a;--special:#800000;--online:#1e40af
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    body{margin:0;background:var(--bg);color:#111}
+    .wrap{max-width:1200px;margin:24px auto;padding:18px}
+    header{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+    h1{margin:0;font-size:20px}
+    .controls{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;width:100%}
+    button{background:var(--accent);color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.15)}
+    .card{background:var(--card);border-radius:12px;padding:14px;margin-top:14px;box-shadow:0 6px 18px rgba(16,24,40,0.04)}
+    input[type=text], input[type=number]{padding:8px;border-radius:8px;border:1px solid #e6e9ef;width:100%}
+    table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:fixed}
+    th,td{padding:10px;text-align:left;border-bottom:1px solid #f1f3f5;vertical-align:middle;word-wrap:break-word}
+    th{color:#666;font-size:13px}
+    td.namecol{max-width:100ch;white-space:normal;word-wrap:break-word;}
+    .actions button{margin-right:6px;padding:6px 8px;border-radius:8px}
+    .search{flex:1;min-width:200px}
+    .small{font-size:13px;color:#666}
+    .modal{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center;z-index:40}
+    .modal .box{width:820px;background:var(--card);padding:18px;border-radius:12px;max-height:90vh;overflow:auto}
+    label{display:block;margin-top:8px;font-size:13px}
+    .controls-right{margin-left:auto;display:flex;gap:8px}
+    .note{font-size:13px;color:#666;margin-top:8px}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .muted{color:#666;font-size:13px}
+    @media (max-width:760px){.modal .box{width:94%}.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Opção Led (V2.1/2026)</h1>
+      <div class="small">Funciona offline. Dados ficam no seu navegador (localStorage).</div>
+    </header>
+
+    <div class="controls">
+      <input id="search" class="search" type="text" placeholder="Código ou Nome..." />
+<input id="searchSecondary" class="search" type="text" placeholder="Marca ou Cor da Luz..." style="flex: 0.6; margin-left: 5px;" />
+      <select id="sort">
+        <option value="name_asc">Nome ↑</option>
+        <option value="name_desc">Nome ↓</option>
+        <option value="price_asc">Preço ↑</option>
+        <option value="price_desc">Preço ↓</option>
+        <option value="code_asc" selected>Código ↑</option>
+        <option value="code_desc">Código ↓</option>
+      </select>
+      <div class="controls-right">
+        <button id="addBtn">+ Novo produto</button>
+        <button id="exportBtn" class="ghost">Exportar CSV</button>
+        <button id="importBtn" class="ghost">Importar CSV</button>
+        <input id="importFile" type="file" accept=".csv,text/csv" style="display:none" />
+        <button id="exportPdf" class="ghost">Exportar PDF</button>
+        <button id="clearAll" class="ghost">Limpar tudo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <table id="table">
+<colgroup>
+  <col style="width: 8%"> <!-- Pasta -->
+  <col style="width: 10%"> <!-- Código -->
+  <col style="width: 40%"> <!-- Nome -->
+  <col style="width: 13%"> <!-- Cor da Luz -->
+  <col style="width: 15%"> <!-- Marca -->
+  <col style="width: 13%"> <!-- Cor do Produto -->
+  <col style="width: 13%"> <!-- Padrão -->
+  <col style="width: 13%"> <!-- Promoção -->
+  <col style="width: 13%"> <!-- Especial -->
+  <col style="width: 13%"> <!-- Online -->
+  <col style="width: 10%"> <!-- Ações -->
+</colgroup>
+
+        <thead>
+          <tr>
+            <th>Pasta</th>
+            <th>Código</th>
+            <th class="namecol">Nome</th>
+            <th>Cor da Luz</th>
+            <th>Marca</th>
+            <th>Cor do Produto</th>
+            <th>Padrão</th>
+            <th>Promoção</th>
+            <th>Especial</th>
+            <th>Online</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div id="emptyNote" class="note">Nenhum produto cadastrado. Clique em "+ Novo produto".</div>
+    </div>
+  </div>
+
+  <!-- Modal de cadastro/edição -->
+  <div id="modal" class="modal" style="display:none">
+    <div class="box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Novo produto</h3>
+      <div class="grid">
+        <div>
+          <label for="code">Código</label><input id="code" type="text" placeholder="ex: P001" />
+          <label for="name">Nome</label><input id="name" type="text" placeholder="Nome do produto" />
+          <label for="colorLight">Cor da Luz</label><input id="colorLight" type="text" placeholder="Ex: Fria" />
+          <label for="brand">Marca</label><input id="brand" type="text" placeholder="Ex: Philips" />
+          <label for="colorProduct">Cor do Produto</label><input id="colorProduct" type="text" placeholder="Ex: Branco" />
+        </div>
+        <div>
+          <label for="price">Padrão (R$)</label><input id="price" type="number" step="0.01" placeholder="0.00" oninput="updateOnlineField()" />
+          <label for="special">Especial (R$)</label><input id="special" type="number" step="0.01" placeholder="0.00" />
+          <label for="onlineField">Online (R$)</label><input id="onlineField" type="number" step="0.01" placeholder="0.00" />
+          <div class="muted" style="margin-top:8px">Preencha pelo menos <strong>Código</strong> e <strong>Nome</strong>. Código não pode se repetir.</div>
+        </div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button id="cancel" class="ghost">Cancelar</button>
+        <button id="save">Salvar produto</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const STORAGE_KEY = 'catalogo_offline_colorido_com_cores_corrigido_v1';
+      let products = [];
+      let editingCode = null;
+
+      // elementos
+      const tbody = document.querySelector('#table tbody');
+      const addBtn = document.getElementById('addBtn');
+      const exportBtn = document.getElementById('exportBtn');
+      const importBtn = document.getElementById('importBtn');
+      const importFile = document.getElementById('importFile');
+      const exportPdfBtn = document.getElementById('exportPdf');
+      const modal = document.getElementById('modal');
+      const modalTitle = document.getElementById('modalTitle');
+      const codeI = document.getElementById('code');
+      const nameI = document.getElementById('name');
+      const colorLightI = document.getElementById('colorLight');
+      const brandI = document.getElementById('brand');
+      const colorProductI = document.getElementById('colorProduct');
+      const priceI = document.getElementById('price');
+      const specialI = document.getElementById('special');
+      const onlineField = document.getElementById('onlineField');
+      const cancelBtn = document.getElementById('cancel');
+      const saveBtn = document.getElementById('save');
+      const searchI = document.getElementById('search');
+      const searchSecondaryI = document.getElementById('searchSecondary');
+      const sortI = document.getElementById('sort');
+      const clearAllBtn = document.getElementById('clearAll');
+
+      // utilitários
+      function load(){ 
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          products = raw ? JSON.parse(raw) : [];
+          if(!Array.isArray(products)) products = [];
+        } catch(e){ products = []; }
+      }
+      function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(products)); }
+      function calcOnline(price){ const p=parseFloat(price); if(isNaN(p)) return ""; return (p*1.4).toFixed(2); }
+      function fmt(n){ if(n==null||n==="") return "0.00"; return parseFloat(n).toFixed(2); }
+      function updateOnlineField(){ onlineField.value = calcOnline(priceI.value); }
+
+      function showMessage(msg){ alert(msg); } // simples por compatibilidade local
+
+      // render
+      function render(){
+        const q = searchI.value.trim().toLowerCase(); tbody.innerHTML='';
+      let filtered = products.filter(p => {
+          const q1 = searchI.value.trim().toLowerCase();
+          const q2 = searchSecondaryI.value.trim().toLowerCase();
+
+          // Filtro da primeira barra (Nome/Código)
+          const batePrincipal = !q1 || 
+            (p.code && p.code.toLowerCase().includes(q1)) || 
+            (p.name && p.name.toLowerCase().includes(q1));
+
+          // Filtro da segunda barra (Marca/Luz)
+          const bateSecundario = !q2 || 
+            (p.brand && p.brand.toLowerCase().includes(q2)) || 
+            (p.colorLight && p.colorLight.toLowerCase().includes(q2));
+
+          return batePrincipal && bateSecundario;
+        });
+        const sort = sortI.value || 'code_asc';
+        filtered.sort((a,b)=>{
+          if(sort==='name_asc') return (a.name||"").localeCompare(b.name||"");
+          if(sort==='name_desc') return (b.name||"").localeCompare(a.name||"");
+          if(sort==='price_asc') return (parseFloat(a.price||0) - parseFloat(b.price||0));
+          if(sort==='price_desc') return (parseFloat(b.price||0) - parseFloat(a.price||0));
+          if(sort==='code_asc') return (a.code||"").localeCompare(b.code||"");
+          if(sort==='code_desc') return (b.code||"").localeCompare(a.code||"");
+          return 0;
+        });
+        filtered.forEach(p=>{
+          const desconto=(parseFloat(p.price||0)*0.95).toFixed(2);
+          const online = p.online ? fmt(p.online) : calcOnline(p.price);
+          const tr=document.createElement('tr');
+          tr.innerHTML=`
+            <td><a href="fotos/${escapeHtml(p.code||'')}/" target="_blank" title="Abrir pasta">
+<svg xmlns="http://www.w3.org/2000/svg" 
+     width="20" height="20" viewBox="0 0 24 24" 
+     fill="none" stroke="currentColor" stroke-width="2" 
+     stroke-linecap="round" stroke-linejoin="round" 
+     style="color:#2563eb;cursor:pointer">
+  <path d="M3 7h5l2 3h11v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+  <path d="M3 7V5a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v2"/>
+</svg>
+</a></td>
+            <td>${escapeHtml(p.code||'')}</td>
+            <td>${escapeHtml(p.name||'')}</td>
+            <td>${escapeHtml(p.colorLight||'')}</td>
+            <td>${escapeHtml(p.brand||'')}</td>
+            <td>${escapeHtml(p.colorProduct||'')}</td>
+            <td style="color:var(--muted)">R$ ${fmt(p.price)}</td>
+            <td style="color:var(--promo)">R$ ${desconto}</td>
+            <td style="color:var(--special)">R$ ${fmt(p.special)}</td>
+            <td style="color:var(--online)">R$ ${online||'0.00'}</td>
+            <td><button data-action="edit" data-code="${encodeURIComponent(p.code||'')}">Editar</button> <button data-action="del" data-code="${encodeURIComponent(p.code||'')}">Apagar</button></td>`;
+          tbody.appendChild(tr);
+        });
+        tbody.querySelectorAll('button[data-action]').forEach(btn=>{
+          btn.addEventListener('click',()=>{
+            const action=btn.dataset.action, code=decodeURIComponent(btn.dataset.code), product=products.find(p=>p.code===code);
+            if(action==='edit') openModal(product);
+            if(action==='del'){ if(confirm('Apagar este produto?')){ products=products.filter(p=>p.code!==code); save(); render(); } }
+          });
+        });
+        document.getElementById('emptyNote').style.display=filtered.length?'none':'block';
+      }
+
+      // eventos simples
+      addBtn.addEventListener('click',()=>openModal());
+      cancelBtn.addEventListener('click',()=>closeModal());
+      saveBtn.addEventListener('click',saveProduct);
+      searchI.addEventListener('input',render);
+      searchSecondaryI.addEventListener('input', render);
+      sortI.addEventListener('change',render);
+      clearAllBtn.addEventListener('click',()=>{ if(confirm('Apagar todos os produtos?')){products=[];save();render();}});
+
+      // abrir modal
+      function openModal(p=null){
+        editingCode=null; modal.style.display='flex';
+        if(p){ 
+          modalTitle.textContent='Editar produto'; 
+          codeI.value=p.code||''; nameI.value=p.name||''; colorLightI.value=p.colorLight||''; brandI.value=p.brand||''; colorProductI.value=p.colorProduct||''; priceI.value=p.price||''; specialI.value=p.special||''; onlineField.value=p.online || calcOnline(p.price) || ''; editingCode=p.code;;
+        } else { 
+          modalTitle.textContent='Novo produto'; codeI.value=getNextCode(); nameI.value=''; colorLightI.value=''; brandI.value=''; colorProductI.value=''; priceI.value=''; specialI.value=''; onlineField.value=''; 
+        }
+        // foco no código
+        setTimeout(()=>codeI.focus(),50);
+      }
+
+      function closeModal(){
+        modal.style.display='none';
+        editingCode=null;
+      }
+
+      function getNextCode(){
+        if(!products.length) return "1";
+        let nums = products.map(p => parseInt(p.code)).filter(n => !isNaN(n));
+        if(!nums.length) return "1";
+        return String(Math.max(...nums) + 1);
+      }
+
+
+      // fechar ao clicar fora ou ESC
+      modal.addEventListener('click', (e)=>{ if(e.target===modal) closeModal(); });
+      document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeModal(); });
+
+      // salvar produto
+      function saveProduct(){
+        const code=String(codeI.value||'').trim();
+        const name=String(nameI.value||'').trim();
+        const colorLight=String(colorLightI.value||'').trim();
+        const brand=String(brandI.value||'').trim();
+        const colorProduct=String(colorProductI.value||'').trim();
+        const price=String(priceI.value||'').trim();
+        const special=String(specialI.value||'').trim();
+        const online=String(onlineField.value||'').trim(); // Linha nova
+
+        if(!code || !name){ showMessage('Por favor preencha Código e Nome.'); return; }
+        
+        if(editingCode){
+          const idx = products.findIndex(p=>p.code===editingCode);
+          if(idx===-1){ showMessage('Produto não encontrado para edição.'); return; }
+          products[idx] = { code,name,colorLight,brand,colorProduct,price,special,online };
+        } else {
+          products.push({ code,name,colorLight,brand,colorProduct,price,special,online });
+        }
+        save(); closeModal(); render();
+      }
+
+      // pequenas proteções
+      function escapeHtml(str){ return String(str||'').replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m]; }); }
+
+      // inicialização
+      load(); render();
+
+    
+      // ====== EXPORTAR CSV ======
+      exportBtn.addEventListener('click', () => {
+        if (!products.length) { showMessage('Nenhum produto para exportar.'); return; }
+        const header = ["Código","Nome","Cor da Luz","Marca","Cor do Produto","Padrão","Especial"];
+        const rows = products.map(p => [
+          p.code, p.name, p.colorLight, p.brand, p.colorProduct, p.price, p.special
+        ]);
+        const csv = [header, ...rows].map(r => r.map(v => `"${
+          (v||"").replace(/"/g,'""')
+        }"`).join(',')).join('\n');
+        const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "catalogo.csv";
+        link.click();
+      });
+
+      // ====== IMPORTAR CSV ======
+      importBtn.addEventListener('click', ()=> importFile.click());
+      importFile.addEventListener('change', (e)=>{
+        const file = e.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt){
+          const lines = evt.target.result.split(/\r?\n/).filter(l=>l.trim());
+          const [header, ...rows] = lines.map(l => l.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(v=>v.replace(/^"|"$/g,"")));
+          const imported = rows.map(r => ({
+            code: r[0], name: r[1], colorLight: r[2], brand: r[3], colorProduct: r[4],
+            price: r[5], special: r[6]
+          }));
+          products = imported;
+          save(); render();
+          showMessage("CSV importado com sucesso!");
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      /// ====== EXPORTAR PDF ======
+/// ====== EXPORTAR PDF ======
+      exportPdfBtn.addEventListener('click', () => {
+        if (!products.length) { showMessage('Nenhum produto para exportar.'); return; }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({orientation:"landscape"});
+        doc.setFontSize(14);
+        doc.text("Catálogo de Produtos", 14, 15);
+
+        const rows = products.map(p => {
+          const valorOnline = p.online ? p.online : calcOnline(p.price);
+          return [
+            p.code, p.name, p.colorLight, p.brand, p.colorProduct,
+            "R$ "+fmt(p.price),
+            "R$ "+(parseFloat(p.price||0)*0.95).toFixed(2),
+            "R$ "+fmt(p.special), 
+            "R$ "+fmt(valorOnline)
+          ];
+        });
+
+        doc.autoTable({
+          head: [["Código","Nome","Cor da Luz","Marca","Cor do Produto","Padrão","Promoção","Especial","Online"]],
+          body: rows,
+          startY: 22,
+          theme: 'striped',
+          styles: { 
+            fontSize: 7.5, 
+            cellPadding: 1.5,
+            valign: 'middle'
+          },
+          // Esta parte nova alinha o TÍTULO azul com o PREÇO abaixo
+          headStyles: {
+            halign: 'center' 
+          },
+          columnStyles: {
+            0: { cellWidth: 18, halign: 'center' }, // Código centralizado
+            1: { cellWidth: 'auto', halign: 'left' }, // Nome à esquerda (texto longo)
+            2: { cellWidth: 18, halign: 'center' },
+            3: { cellWidth: 18, halign: 'center' },
+            4: { cellWidth: 20, halign: 'center' },
+            5: { cellWidth: 22, halign: 'center' }, // Padrão alinhado ao centro
+            6: { cellWidth: 22, halign: 'center' }, // Promoção alinhado ao centro
+            7: { cellWidth: 22, halign: 'center' }, // Especial alinhado ao centro
+            8: { cellWidth: 22, halign: 'center' }  // Online alinhado ao centro
+          },
+          didParseCell: function (data) {
+            if (data.section === 'body') {
+              const col = data.column.index;
+              if (col === 5) data.cell.styles.textColor = [0, 0, 0];     
+              if (col === 6) data.cell.styles.textColor = [0, 128, 0];   
+              if (col === 7) data.cell.styles.textColor = [128, 0, 0];
+              if (col === 8) data.cell.styles.textColor = [0, 0, 139];   
+            }
+          }
+        });
+
+        doc.save("catalogo.pdf");
+      });
+
+    })();
+  </script>
+</body>
+</html>
